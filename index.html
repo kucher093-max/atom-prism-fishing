@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atom Prism Fishing Stalker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; user-select: none; }
+    body { background: #0b0e0c; color: #e2e8f0; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 12px; }
+    .pda { width: 100%; max-width: 980px; background: #131915; border: 2px solid #28362c; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-height: 85vh; }
+    .header { background: #0d120f; padding: 12px 16px; border-bottom: 1px solid #28362c; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+    .title { font-weight: 800; color: #4ade80; font-size: 16px; }
+    .stats { display: flex; gap: 10px; font-weight: 700; font-size: 14px; }
+    .pill { background: #1a241e; border: 1px solid #2e4035; padding: 4px 10px; border-radius: 6px; }
+    .pill.pzm { border-color: #0284c7; color: #38bdf8; }
+    .pill.caps { border-color: #b45309; color: #fbbf24; }
+    .bars { background: #101612; padding: 8px 16px; border-bottom: 1px solid #28362c; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 12px; }
+    .track { height: 6px; background: #1e2923; border-radius: 4px; margin-top: 4px; overflow: hidden; }
+    .fill { height: 100%; transition: width 0.25s; }
+    .tabs { display: flex; background: #0d120f; border-bottom: 1px solid #28362c; }
+    .tab { flex: 1; padding: 12px; text-align: center; font-weight: 700; font-size: 13px; color: #94a3b8; cursor: pointer; border-bottom: 3px solid transparent; }
+    .tab.active { color: #4ade80; border-bottom-color: #4ade80; background: #141c17; }
+    .grid { flex: 1; padding: 16px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #17201a; border: 1px solid #28362c; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .card-h { font-weight: 700; color: #4ade80; border-bottom: 1px solid #243329; padding-bottom: 6px; font-size: 15px; }
+    .pond { height: 200px; border-radius: 8px; border: 1px solid #2e4035; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; background: linear-gradient(180deg, #1e2923, #0c1712); }
+    .bobber { font-size: 40px; }
+    .bobber.bite { animation: shake 0.2s infinite; }
+    @keyframes shake { 0%,100%{transform:translateY(0)} 50%{transform:translateY(8px)} }
+    .t-bar { position: relative; height: 22px; background: #1e2923; border-radius: 6px; overflow: hidden; border: 1px solid #33463b; }
+    .t-zone { position: absolute; top: 0; bottom: 0; background: rgba(74,222,128,0.35); border-left: 2px solid #4ade80; border-right: 2px solid #4ade80; }
+    .t-pin { position: absolute; top: 0; bottom: 0; width: 4px; background: #fff; }
+    .btn { padding: 11px 14px; border: none; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; width: 100%; }
+    .btn-g { background: #4ade80; color: #052e16; }
+    .btn-r { background: #ef4444; color: #fff; }
+    .btn-a { background: #fbbf24; color: #451a03; }
+    .btn-c { background: #38bdf8; color: #082f49; }
+    .btn-d { background: #233028; color: #e2e8f0; border: 1px solid #35473c; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .row { display: flex; justify-content: space-between; align-items: center; background: #111713; padding: 8px 10px; border-radius: 8px; border: 1px solid #222e26; font-size: 13px; gap: 8px; }
+    .log { background: #0b0f0c; border: 1px solid #222e26; border-radius: 8px; padding: 10px; height: 170px; overflow-y: auto; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+  </style>
+</head>
+<body>
+  <div id="app" class="pda"></div>
+  <script>
+    const S = {
+      caps: 200, pzm: 10.0, treasury: 0.0, energy: 100, rad: 0, lvl: 1, xp: 0,
+      loc: 0, pass: false, rod: 0, reel: 0, line: 0, bait: 0,
+      sack: new Array(), tab: 'fish', status: 'idle', prog: 0, tens: 50, zPos: 35, zDir: 1, pull: false,
+      fish: null, timer: null, loop: null, logs: new Array('Добро пожаловать в Atom Prism Fishing Stalker! Нажмите «Забросить удочку» или Пробел.'),
+      quest: { name: 'Карась-мутант', need: 3, have: 0, caps: 150, pzm: 1.5 },
+      basePzm: 0, refs: 1, sound: false, ctx: null
+   , bgm: null, swimmers: new Array({ x: 80, y: 140, vx: 0.6, sz: 14 }, { x: 260, y: 165, vx: -0.5, sz: 18 }, { x: 380, y: 150, vx: 0.4, sz: 12 })
+   , tourney: { active: false, timeLeft: 210, myBest: 0, prize: 0, rivals: new Array(), timer: null }
+ };
+
+    const LOCS = new Array(
+      { name: 'Ручей Ржавый', lvl: 1, rad: 2, pass: false, fish: new Array('Карась-мутант', 'Ржавый ротан', 'Пиявка') },
+      { name: 'Затопленный карьер', lvl: 2, rad: 5, pass: false, fish: new Array('Слепой окунь', 'Техно-щука', 'Карп-броненосец') },
+      { name: 'Мёртвое болото', lvl: 3, rad: 8, pass: false, fish: new Array('Болотный сом', 'Кислотный угорь', 'Жабоящер') },
+      { name: 'Водохранилище Припяти', lvl: 4, rad: 12, pass: false, fish: new Array('Двухголовый судак', 'Светящийся лещ', 'Сом-людоед') },
+      { name: 'Охладитель АЭС (VIP)', lvl: 1, rad: 15, pass: true, fish: new Array('Радио-Левиафан', 'Атомный осётр', 'Сердце Зоны') }
+    );
+
+    const GEAR = {
+      rod: new Array({ n: 'Бамбук (3 кг)', kg: 3, p: 0, c: 'caps' }, { n: 'Сталкер-1 (8 кг)', kg: 8, p: 250, c: 'caps' }, { n: 'Монолит (25 кг)', kg: 25, p: 15, c: 'pzm' }),
+      reel: new Array({ n: 'Ржавая (1.0x)', sp: 1.0, p: 0, c: 'caps' }, { n: 'Вихрь (1.5x)', sp: 1.5, p: 200, c: 'caps' }, { n: 'Гаусс (2.2x)', sp: 2.2, p: 12, c: 'pzm' }),
+      line: new Array({ n: 'Капрон (2.5 кг)', kg: 2.5, p: 0, c: 'caps' }, { n: 'Кевлар (7.5 кг)', kg: 7.5, p: 180, c: 'caps' }, { n: 'Вольфрам (30 кг)', kg: 30, p: 10, c: 'pzm' }),
+      bait: new Array({ n: 'Хлеб (1.0x)', b: 1.0, p: 0, c: 'caps' }, { n: 'Радио-червь (1.4x)', b: 1.4, p: 60, c: 'caps' }, { n: 'Плоть мутанта (2.0x)', b: 2.0, p: 3, c: 'pzm' })
+    };
+
+    function beep(f, d, t = 'sine') {
+      if (!S.sound) return;
+      if (!S.ctx) S.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = S.ctx.createOscillator(), g = S.ctx.createGain();
+      o.type = t; o.frequency.value = f; g.gain.value = 0.06;
+      o.connect(g); g.connect(S.ctx.destination); o.start(); o.stop(S.ctx.currentTime + d);
+    }
+        function playNote(freq, dur, vol = 0.03) {
+      if (!S.sound || !S.ctx) return;
+      const now = S.ctx.currentTime;
+      const o = S.ctx.createOscillator();
+      const g = S.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g);
+      g.connect(S.ctx.destination);
+      o.start(now);
+      o.stop(now + dur + 0.05);
+    }
+    function playReelClick(tension, isPulling) {
+      if (!S.sound || !S.ctx) return;
+      const now = S.ctx.currentTime;
+      // Короткий сухой щелчок зубца шестерёнки (12 мс)
+      const bufSize = Math.floor(S.ctx.sampleRate * 0.012);
+      const buf = S.ctx.createBuffer(1, bufSize, S.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.35));
+      }
+      const noise = S.ctx.createBufferSource();
+      noise.buffer = buf;
+
+      // Фильтр для металлического звона катушки (чем сильнее натяжение, тем выше и звонче треск)
+      const filter = S.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = isPulling ? (1100 + tension * 8) : (1800 + tension * 14);
+      filter.Q.value = 3.5;
+
+      const gain = S.ctx.createGain();
+      gain.gain.value = isPulling ? 0.14 : 0.22;
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(S.ctx.destination);
+      noise.start(now);
+    }
+
+
+        function toggleMusic() {
+      if (S.sound) {
+        if (!S.ctx) S.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (S.ctx.state === 'suspended') S.ctx.resume();
+        clearInterval(S.bgm);
+
+        // 5 уникальных мелодий под каждую локацию
+        const locTracks = new Array(
+          { tempo: 650, chords: new Array(new Array(110.0, 164.8, 220.0, 261.6, 329.6), new Array(87.3, 130.8, 174.6, 220.0, 261.6)) }, // 0: Ручей
+          { tempo: 600, chords: new Array(new Array(98.0, 146.8, 196.0, 233.1, 293.7), new Array(82.4, 123.5, 164.8, 196.0, 246.9)) },  // 1: Карьер
+          { tempo: 720, chords: new Array(new Array(73.4, 110.0, 146.8, 174.6, 220.0), new Array(65.4, 98.0, 130.8, 155.6, 196.0)) },  // 2: Болото
+          { tempo: 540, chords: new Array(new Array(82.4, 123.5, 164.8, 174.6, 246.9), new Array(87.3, 130.8, 174.6, 196.0, 261.6)) }, // 3: Припять
+          { tempo: 460, chords: new Array(new Array(65.4, 98.0, 138.6, 196.0, 277.2), new Array(61.7, 92.5, 130.8, 185.0, 261.6)) }   // 4: АЭС (тревожная)
+        );
+
+        let step = 0;
+        const playStep = () => {
+          if (!S.sound) return;
+          const track = locTracks.at(S.loc) || locTracks.at(0);
+          const chord = track.chords.at(Math.floor(step / 5) % track.chords.length);
+          const note = chord.at(step % 5);
+          playNote(note, 2.3, step % 5 === 0 ? 0.045 : 0.025);
+          step++;
+        };
+        playStep();
+        const currentTempo = (locTracks.at(S.loc) || locTracks.at(0)).tempo;
+        S.bgm = setInterval(playStep, currentTempo);
+      } else {
+        clearInterval(S.bgm);
+      }
+    }
+
+
+
+        function drawLakeAnim() {
+      const cv = document.getElementById('lake-cv');
+      if (cv && S.tab === 'fish') {
+        const c = cv.getContext('2d'), w = cv.width, h = cv.height, t = Date.now() * 0.002;
+        const themes = new Array(
+          { sky1: '#1c2621', sky2: '#35453c', w1: '#1d362d', w2: '#091712', glint: 'rgba(167, 243, 208, 0.14)' }, // 0: Ручей
+          { sky1: '#142030', sky2: '#2c4159', w1: '#18334a', w2: '#07131f', glint: 'rgba(147, 197, 253, 0.15)' }, // 1: Карьер
+          { sky1: '#232614', sky2: '#3e4223', w1: '#2b3014', w2: '#0e1205', glint: 'rgba(217, 249, 157, 0.12)' }, // 2: Болото
+          { sky1: '#241826', sky2: '#422c45', w1: '#29182b', w2: '#0f0710', glint: 'rgba(232, 121, 249, 0.12)' }, // 3: Припять
+          { sky1: '#0a2533', sky2: '#164861', w1: '#0c3b52', w2: '#03151f', glint: 'rgba(56, 189, 248, 0.22)' }   // 4: АЭС
+        );
+        const th = themes.at(S.loc) || themes.at(0);
+
+        // 1. Градиентное небо и туман на горизонте
+        const skyGrad = c.createLinearGradient(0, 0, 0, 88);
+        skyGrad.addColorStop(0, th.sky1);
+        skyGrad.addColorStop(1, th.sky2);
+        c.fillStyle = skyGrad;
+        c.fillRect(0, 0, w, 88);
+
+        // Силуэты дальнего леса и руин
+        c.fillStyle = 'rgba(10, 14, 12, 0.65)';
+        c.beginPath();
+        c.moveTo(0, 88);
+        for (let x = 0; x <= w; x += 18) {
+          const treeH = 12 + Math.abs(Math.sin(x * 0.04)) * 16 + Math.cos(x * 0.11) * 6;
+          c.lineTo(x, 88 - treeH);
+        }
+        c.lineTo(w, 88);
+        c.fill();
+
+        // Индустриальные трубы/руины
+        c.fillRect(32, 54, 28, 34);
+        c.fillRect(68, 42, 12, 46);
+        if (S.loc === 4) {
+          c.fillRect(110, 36, 36, 52);
+          c.fillStyle = '#38bdf8';
+          c.fillRect(120, 48, 5, 5);
+          c.fillRect(130, 48, 5, 5);
+        }
+
+        // 2. Естественная глубина воды (градиент)
+        const waterGrad = c.createLinearGradient(0, 88, 0, h);
+        waterGrad.addColorStop(0, th.w1);
+        waterGrad.addColorStop(1, th.w2);
+        c.fillStyle = waterGrad;
+        c.fillRect(0, 88, w, h - 88);
+
+        // Полоска тумана на стыке берега и воды
+        c.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        c.fillRect(0, 86, w, 5);
+
+        // 3. Плавающие рыбы под водой (с хвостами)
+        S.swimmers.forEach(f => {
+          f.x += f.vx;
+          if (f.x > w - 30 || f.x < 30) f.vx *= -1;
+          const fy = f.y + Math.sin(t + f.x * 0.02) * 3;
+          c.save();
+          c.translate(f.x, fy);
+          if (f.vx < 0) c.scale(-1, 1);
+          c.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          c.beginPath();
+          c.ellipse(0, 0, f.sz, f.sz * 0.38, 0, 0, Math.PI * 2);
+          c.fill();
+          c.beginPath();
+          c.moveTo(-f.sz + 2, 0);
+          c.lineTo(-f.sz - f.sz * 0.55, -f.sz * 0.4);
+          c.lineTo(-f.sz - f.sz * 0.55, f.sz * 0.4);
+          c.fill();
+          c.restore();
+        });
+
+        // 4. Живые волны и блики на поверхности
+        c.strokeStyle = th.glint;
+        c.lineWidth = 1.5;
+        for (let r = 0; r < 6; r++) {
+          c.beginPath();
+          const baseY = 96 + r * 17;
+          for (let x = 0; x <= w; x += 14) {
+            const wave = Math.sin(x * 0.035 + t * 1.4 + r * 1.3) * 2.2 + Math.cos(x * 0.015 - t) * 1.2;
+            if (x === 0) c.moveTo(x, baseY + wave);
+            else c.lineTo(x, baseY + wave);
+          }
+          c.stroke();
+        }
+
+        // Короткие солнечные/лунные блики
+        for (let g = 0; g < 10; g++) {
+          const gx = ((g * 83 + t * 22) % (w - 60)) + 20;
+          const gy = 100 + (g % 5) * 18;
+          const gw = 16 + Math.sin(t * 2 + g) * 8;
+          c.fillStyle = th.glint;
+          c.fillRect(gx, gy, gw, 1.5);
+        }
+
+        // 5. Камыши у берега слева
+        c.strokeStyle = '#1b2e1e';
+        c.lineWidth = 2.5;
+        for (let k = 0; k < 8; k++) {
+          c.beginPath();
+          const kx = 10 + k * 8;
+          c.moveTo(kx, h);
+          c.quadraticCurveTo(kx + 4 + Math.sin(t + k) * 3, h - 45, kx - 2, h - 75 - (k % 3) * 12);
+          c.stroke();
+        }
+
+        // 6. Удочка справа снизу
+        const tipX = w - 135, tipY = 60 + (S.status === 'reeling' ? Math.sin(t * 10) * 6 : 0);
+        c.strokeStyle = S.rod === 2 ? '#38bdf8' : (S.rod === 1 ? '#cbd5e1' : '#b45309');
+        c.lineWidth = 4.5;
+        c.beginPath();
+        c.moveTo(w - 8, h);
+        c.quadraticCurveTo(w - 65, 110, tipX, tipY);
+        c.stroke();
+
+        // 7. Леска, круги на воде и поплавок
+        if (S.status !== 'idle') {
+          let bx = 240 + Math.sin(t * 1.8) * 4;
+          let by = 118 + (S.status === 'biting' ? Math.sin(t * 22) * 6 : Math.cos(t * 2.2) * 2.5);
+          if (S.status === 'reeling') {
+            bx = 240 + S.prog * 1.25;
+            by = 126 + Math.cos(t * 11) * 4;
+          }
+
+          // Расходящиеся круги от поплавка
+          const ringR = ((Date.now() % 1400) / 1400) * 22;
+          c.strokeStyle = S.status === 'biting' ? 'rgba(239, 68, 68, 0.7)' : 'rgba(255, 255, 255, 0.25)';
+          c.lineWidth = 1.2;
+          c.beginPath();
+          c.ellipse(bx, by + 3, ringR, ringR * 0.32, 0, 0, Math.PI * 2);
+          c.stroke();
+
+          // Леска
+          c.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+          c.lineWidth = 1.2;
+          c.beginPath();
+          c.moveTo(tipX, tipY);
+          c.lineTo(bx, by - 6);
+          c.stroke();
+
+          // Поплавок
+          c.fillStyle = '#ef4444';
+          c.beginPath(); c.arc(bx, by - 3, 4.5, Math.PI, 0); c.fill();
+          c.fillStyle = '#ffffff';
+          c.beginPath(); c.arc(bx, by - 3, 4.5, 0, Math.PI); c.fill();
+        }
+      }
+      requestAnimationFrame(drawLakeAnim);
+    }
+    function addLog(msg) {
+      S.logs.unshift('[' + new Date().toLocaleTimeString().slice(0, 5) + '] ' + msg);
+      if (S.logs.length > 25) S.logs.pop();
+    }
+
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text !== undefined) e.textContent = text;
+      return e;
+    }
+
+    function btn(text, cls, fn, disabled = false) {
+      const b = el('button', 'btn ' + cls, text);
+      b.disabled = disabled;
+      b.onclick = fn;
+      return b;
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+      app.innerHTML = '';
+
+      const hdr = el('div', 'header');
+      hdr.appendChild(el('div', 'title', '☢️ ATOM PRISM FISHING STALKER'));
+      const st = el('div', 'stats');
+      st.appendChild(el('div', 'pill caps', '🪙 ' + Math.floor(S.caps) + ' Крышек'));
+      st.appendChild(el('div', 'pill pzm', '💎 ' + S.pzm.toFixed(2) + ' PZM'));
+      const sndBtn = el('button', 'pill', S.sound ? '🔊 Звук' : '🔇 Звук');
+      sndBtn.style.cursor = 'pointer'; sndBtn.style.color = '#fff';
+      sndBtn.onclick = () => { S.sound = !S.sound; toggleMusic(); beep(520, 0.1); render(); };
+      st.appendChild(sndBtn);
+      hdr.appendChild(st);
+      app.appendChild(hdr);
+
+      const bars = el('div', 'bars');
+      const mkBar = (lbl, val, max, col) => {
+        const box = el('div');
+        box.appendChild(el('div', '', lbl + ': ' + Math.floor(val) + '/' + max));
+        const tr = el('div', 'track');
+        const fl = el('div', 'fill');
+        fl.style.width = Math.min(100, (val / max) * 100) + '%';
+        fl.style.background = col;
+        tr.appendChild(fl); box.appendChild(tr);
+        return box;
+      };
+      bars.appendChild(mkBar('⚡ Бодрость', S.energy, 100, '#4ade80'));
+      bars.appendChild(mkBar('☢️ Радиация', S.rad, 100, '#ef4444'));
+      bars.appendChild(mkBar('🎖️ Ур.' + S.lvl + ' Опыт', S.xp, S.lvl * 100, '#38bdf8'));
+      app.appendChild(bars);
+
+      const tabs = el('div', 'tabs');
+      const tabList = new Array(
+        new Array('fish', '🎣 Ловля'),
+        new Array('gear', '🎒 Снасти и Садок'),
+        new Array('map', '🗺️ Карта Зоны'),
+        new Array('quests', '📜 Квесты и Турнир'),
+        new Array('pzm', '💎 База PRIZM'),
+        new Array('help', '📖 Обучение')
+      );
+
+      tabList.forEach(pair => {
+        const t = el('div', 'tab' + (S.tab === pair.at(0) ? ' active' : ''), pair.at(1));
+        t.onclick = () => { if (S.status === 'idle') { S.tab = pair.at(0); render(); } };
+        tabs.appendChild(t);
+      });
+      app.appendChild(tabs);
+
+      const grid = el('div', 'grid');
+      const left = el('div', 'card');
+      const right = el('div', 'card');
+
+      if (S.tab === 'fish') renderFish(left);
+      if (S.tab === 'gear') renderGear(left);
+      if (S.tab === 'map') renderMap(left);
+      if (S.tab === 'quests') renderQuests(left);
+      if (S.tab === 'pzm') renderPzm(left);
+      if (S.tab === 'help') renderHelp(left);
+
+
+            right.appendChild(el('div', 'card-h', '🛠️ Сборка снасти и Журнал'));
+      if (S.tourney.active) {
+        const tBadge = el('div', '', '🏆 ВЫДАН ТУРНИРНЫЙ КОМПЛЕКТ (Равные шансы)');
+        tBadge.style.color = '#38bdf8';
+        tBadge.style.fontWeight = '700';
+        right.appendChild(tBadge);
+        right.appendChild(el('div', '', '🎣 Удочка: Спорт-карбон (8.0 кг)'));
+        right.appendChild(el('div', '', '⚙️ Катушка: Спорт-мультипликатор (1.35x)'));
+        right.appendChild(el('div', '', '🧵 Леска: Турнирный шнур (8.0 кг)'));
+        right.appendChild(el('div', '', '🪱 Наживка: Турнирная приманка'));
+        const warn = el('div', '', '✅ Макс. нагрузка на время матча: 8.0 кг');
+        warn.style.color = '#4ade80';
+        warn.style.fontWeight = '700';
+        right.appendChild(warn);
+      } else {
+        const maxKg = Math.min(GEAR.rod.at(S.rod).kg, GEAR.line.at(S.line).kg);
+        right.appendChild(el('div', '', '🎣 Удочка: ' + GEAR.rod.at(S.rod).n));
+        right.appendChild(el('div', '', '⚙️ Катушка: ' + GEAR.reel.at(S.reel).n));
+        right.appendChild(el('div', '', '🧵 Леска: ' + GEAR.line.at(S.line).n));
+        right.appendChild(el('div', '', '🪱 Наживка: ' + GEAR.bait.at(S.bait).n));
+        const warn = el('div', '', '⚠️ Макс. нагрузка снасти: ' + maxKg + ' кг');
+        warn.style.color = '#fbbf24';
+        warn.style.fontWeight = '700';
+        right.appendChild(warn);
+      }
+
+
+      const logBox = el('div', 'log');
+      S.logs.forEach(l => logBox.appendChild(el('div', '', l)));
+      right.appendChild(logBox);
+
+      grid.appendChild(left);
+      grid.appendChild(right);
+      app.appendChild(grid);
+    }
+
+    function getFishSvg(name, isPzm) {
+      const col1 = isPzm ? '#38bdf8' : (name.includes('Сом') || name.includes('угорь') ? '#65a30d' : (name.includes('щука') || name.includes('судак') ? '#10b981' : '#f59e0b'));
+      const col2 = isPzm ? '#0284c7' : '#1e293b';
+      const isLong = name.includes('угорь') || name.includes('Пиявка') || name.includes('щука');
+      const rx = isLong ? 46 : 36;
+      const ry = isLong ? 12 : 18;
+      return `<svg width="120" height="54" viewBox="0 0 120 54" style="display:block; margin:0 auto 4px;">
+        <defs>
+          <linearGradient id="fg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${col1}"/>
+            <stop offset="100%" stop-color="${col2}"/>
+          </linearGradient>
+        </defs>
+        <polygon points="${60 - rx + 4},27 ${60 - rx - 16},12 ${60 - rx - 12},27 ${60 - rx - 16},42" fill="${col1}" opacity="0.85"/>
+        <polygon points="52,11 66,4 72,14" fill="${col1}" opacity="0.8"/>
+        <polygon points="50,43 64,49 68,40" fill="${col1}" opacity="0.8"/>
+        <ellipse cx="60" cy="27" rx="${rx}" ry="${ry}" fill="url(#fg)" stroke="#0f172a" stroke-width="1.5"/>
+        <path d="M ${60 + rx - 18} 16 Q ${60 + rx - 22} 27 ${60 + rx - 18} 38" stroke="#0f172a" stroke-width="2" fill="none"/>
+        <circle cx="${60 + rx - 10}" cy="23" r="3.5" fill="${isPzm ? '#fef08a' : '#ef4444'}"/>
+        <circle cx="${60 + rx - 9}" cy="23" r="1.5" fill="#000"/>
+      </svg>`;
+    }
+
+    function renderFish(box) {
+      const loc = LOCS.at(S.loc);
+      box.appendChild(el('div', 'card-h', '📍 ' + loc.name + ' (Садок: ' + S.sack.length + '/15)'));
+      if (S.tourney.active) {
+        const m = Math.floor(S.tourney.timeLeft / 60);
+        const sec = String(S.tourney.timeLeft % 60).padStart(2, '0');
+        const tBox = el('div', 'row');
+        tBox.style.background = '#1e1b0d';
+        tBox.style.borderColor = '#eab308';
+        tBox.style.flexDirection = 'column';
+        tBox.style.alignItems = 'stretch';
+        const rivalsTxt = S.tourney.rivals.map(r => r.name + ': <b>' + r.best.toFixed(2) + ' кг</b>').join(' | ');
+        tBox.innerHTML = '<div style="display:flex; justify-content:space-between; color:#fde047; font-weight:bold;"><span>🏆 ТУРНИР PRIZM (Банк: ' + S.tourney.prize.toFixed(2) + ' PZM)</span><span>⏱️ ' + m + ':' + sec + '</span></div>' +
+          '<div style="font-size:12px; margin-top:4px;">Вы: <b style="color:#4ade80;">' + S.tourney.myBest.toFixed(2) + ' кг</b> | ' + rivalsTxt + '</div>';
+        box.appendChild(tBox);
+      }
+
+            const pond = el('div', 'pond');
+      pond.style.padding = '0';
+      pond.style.position = 'relative';
+      const cv = document.createElement('canvas');
+      cv.id = 'lake-cv';
+      cv.width = 520;
+      cv.height = 196;
+      cv.style.width = '100%';
+      cv.style.height = '100%';
+      cv.style.borderRadius = '8px';
+      pond.appendChild(cv);
+
+      const overlay = el('div', '');
+      overlay.style.position = 'absolute';
+      overlay.style.inset = '8px';
+      overlay.style.display = 'flex';
+      overlay.style.flexDirection = 'column';
+      overlay.style.justifyContent = 'space-between';
+      overlay.style.pointerEvents = 'none';
+      overlay.appendChild(el('div', '', 'Фон радиации: +' + loc.rad + '% за заброс')); if (S.lastCatch && S.status === 'idle') {
+        const card = el('div', '');
+        card.style.background = 'rgba(11, 15, 12, 0.88)';
+        card.style.border = '1px solid ' + (S.lastCatch.ok ? (S.lastCatch.isPzm ? '#38bdf8' : '#4ade80') : '#ef4444');
+        card.style.borderRadius = '8px';
+        card.style.padding = '8px 12px';
+        card.style.textAlign = 'center';
+        card.style.alignSelf = 'center';
+        card.innerHTML = S.lastCatch.ok
+          ? '' + getFishSvg(S.lastCatch.name, S.lastCatch.isPzm) + '<div style="font-weight:bold; color:' + (S.lastCatch.isPzm ? '#38bdf8' : '#4ade80') + ';">🐟 УЛОВ: ' + S.lastCatch.name + '</div><div style="font-size:12px;">Вес: <b>' + S.lastCatch.w + ' кг</b> | Оценка: <b>' + S.lastCatch.price + '</b></div>'
+          : '<div style="font-weight:bold; color:#ef4444;">' + S.lastCatch.text + '</div>';
+        overlay.appendChild(card);
+      }
+
+      const msg = S.status === 'idle' ? 'Готов к забросу' : (S.status === 'waiting' ? 'Ждём поклёвку...' : (S.status === 'biting' ? '🔥 КЛЮЁТ! ЖМИ ПОДСЕЧЬ!' : 'Тянем: ' + S.fish.name + ' (' + S.fish.w + ' кг) — ' + Math.floor(S.prog) + '%'));
+      const msgDiv = el('div', '', msg);
+      msgDiv.style.background = 'rgba(0,0,0,0.6)';
+      msgDiv.style.padding = '4px 8px';
+      msgDiv.style.borderRadius = '6px';
+      msgDiv.style.textAlign = 'center';
+      overlay.appendChild(msgDiv);
+      pond.appendChild(overlay);
+      box.appendChild(pond);
+
+
+      if (S.status === 'reeling') {
+        const tb = el('div', 't-bar');
+        const tz = el('div', 't-zone'); tz.style.left = S.zPos + '%'; tz.style.width = Math.max(16, 30 - S.loc * 3) + '%';
+        const tp = el('div', 't-pin'); tp.style.left = S.tens + '%';
+        tb.appendChild(tz); tb.appendChild(tp);
+        box.appendChild(tb);
+      }
+
+      if (S.status === 'idle') box.appendChild(btn('🎣 Забросить удочку (-10 Бодрости)', 'btn-g', cast));
+      if (S.status === 'waiting') box.appendChild(btn('Вымотать снасть', 'btn-d', () => { clearTimeout(S.timer); S.status = 'idle'; render(); }));
+      if (S.status === 'biting') box.appendChild(btn('⚡ ПОДСЕЧЬ!', 'btn-r', hook));
+      if (S.status === 'reeling') {
+        const pullBtn = btn('✊ ТЯНУТЬ КАТУШКУ (Удерживать / Пробел)', 'btn-a', () => {});
+        pullBtn.onmousedown = () => S.pull = true;
+        pullBtn.onmouseup = () => S.pull = false;
+        pullBtn.onmouseleave = () => S.pull = false;
+        pullBtn.ontouchstart = (e) => { e.preventDefault(); S.pull = true; };
+        pullBtn.ontouchend = () => S.pull = false;
+        box.appendChild(pullBtn);
+      }
+
+      const row = el('div', 'row');
+      row.appendChild(btn('🥫 Тушёнка +40⚡ (25🪙)', 'btn-d', () => {
+        if (S.caps < 25) return addLog('Мало Крышек!');
+        S.caps -= 25; S.energy = Math.min(100, S.energy + 40); addLog('Съели тушёнку (+40⚡)'); render();
+      }));
+      row.appendChild(btn('💉 Антирад -50%☢️ (40🪙)', 'btn-d', () => {
+        if (S.caps < 40) return addLog('Мало Крышек!');
+        S.caps -= 40; S.rad = Math.max(0, S.rad - 50); addLog('Вкололи Антирад (-50%☢️)'); render();
+      }));
+      box.appendChild(row);
+    }
+
+    function cast() {
+      S.lastCatch = null;
+      if (S.energy < 10) return addLog('❌ Нет сил! Купите тушёнку.');
+      if (S.rad >= 90) return addLog('☢️ Высокая радиация! Нужен Антирад.');
+      if (S.sack.length >= 15) return addLog('🎒 Садок полон! Продайте рыбу.');
+      S.energy -= 10; S.rad = Math.min(100, S.rad + LOCS.at(S.loc).rad);
+      S.status = 'waiting'; beep(300, 0.1); render();
+      S.timer = setTimeout(() => {
+        S.status = 'biting'; beep(880, 0.2, 'square'); render();
+        S.timer = setTimeout(() => { if (S.status === 'biting') { S.status = 'idle'; addLog('Рыба сорвалась...'); render(); } }, 2200);
+      }, 1500 + Math.random() * 2000);
+    }
+
+           function hook() {
+      clearTimeout(S.timer);
+      const loc = LOCS.at(S.loc);
+      const name = loc.fish.at(Math.floor(Math.random() * loc.fish.length));
+      // В турнире всем участникам (и игроку, и ботам) попадается рыба от 0.8 до 7.6 кг
+      const w = S.tourney.active
+        ? Number((0.8 + Math.random() * 6.8).toFixed(2))
+        : Number(((0.6 + Math.random() * (S.loc * 3.8 + 2.2)) * GEAR.bait.at(S.bait).b).toFixed(2));
+      const isPzm = loc.pass || Math.random() < (0.14 + S.loc * 0.04);
+      S.fish = { name, w, isPzm, caps: Math.floor(w * 28 + 18), pzm: Number((w * 0.35 + 0.5).toFixed(2)) };
+      S.status = 'reeling'; S.prog = 20; S.tens = 45; S.zPos = 35; S.pull = false;
+      beep(600, 0.1); render();
+
+      const maxKg = S.tourney.active ? 8.0 : Math.min(GEAR.rod.at(S.rod).kg, GEAR.line.at(S.line).kg);
+      const spd = S.tourney.active ? 1.35 : GEAR.reel.at(S.reel).sp;
+      const zoneW = Math.max(16, 30 - S.loc * 3);
+      let clickTick = 0;
+
+      S.loop = setInterval(() => {
+        S.zPos += S.zDir * (1.1 + S.loc * 0.25);
+        if (S.zPos <= 4 || S.zPos >= (96 - zoneW)) S.zDir *= -1;
+        if (Math.random() < 0.08) S.zDir *= -1;
+
+        const ratio = w / maxKg;
+        const overload = ratio > 1 ? (ratio * 2.4) : (0.75 + ratio * 0.35);
+        const jerk = (Math.random() < 0.12 && w > 2) ? 3.5 : 0;
+
+        S.tens += S.pull ? (2.4 * overload + jerk) : (-1.9 + jerk * 0.5);
+
+        // Реалистичная трещотка катушки при подмотке или сильном натяжении
+        clickTick++;
+                if (S.sound && S.ctx) {
+          if (S.pull) {
+            playReelClick(S.tens, true);
+          } else if (S.tens > 55 && clickTick % 2 === 0) {
+            playReelClick(S.tens, false);
+          }
+        }
+
+
+        if (S.tens >= S.zPos && S.tens <= S.zPos + zoneW) {
+          S.prog += (1.55 * spd) / Math.max(1, ratio * 0.8);
+        } else {
+          S.prog -= 0.85;
+        }
+
+        if (S.tens >= 100) {
+          const reason = ratio > 1
+            ? '💥 ОБРЫВ! Монстр (' + w + ' кг) порвал слабую снасть (предел ' + maxKg + ' кг)! Потеряна наживка.'
+            : '💥 Перетянули! Леска лопнула (' + w + ' кг). Потеряна наживка.';
+          stopReel(false, reason);
+          return;
+        }
+        if (S.tens <= 0 || S.prog <= 0) { stopReel(false, '🐟 Слабина лески — рыба ушла на глубину.'); return; }
+        if (S.prog >= 99) { stopReel(true); return; }
+        render();
+      }, 65);
+    }
+
+
+        function stopReel(ok, msg) {
+      clearInterval(S.loop);
+      S.loop = null;
+      S.status = 'idle';
+      S.pull = false;
+      S.prog = 0;
+
+      if (!ok) {
+        beep(150, 0.3, 'sawtooth');
+        if (S.bait > 0) S.bait = 0;
+        S.lastCatch = { ok: false, text: msg };
+        addLog(msg);
+      } else {
+        S.sack.push(S.fish);
+if (S.tourney.active && S.fish.w > S.tourney.myBest) {
+  S.tourney.myBest = S.fish.w;
+  addLog('🏆 Новый личный рекорд в турнире: ' + S.fish.w + ' кг!');
+}
+
+        const xp = Math.floor(S.fish.w * 15 + 15);
+        S.xp += xp;
+        if (S.xp >= S.lvl * 100) {
+          S.xp -= S.lvl * 100;
+          S.lvl++;
+          S.energy = 100;
+          addLog('🎉 Новый уровень: ' + S.lvl + '!');
+        }
+        if (S.fish.name === S.quest.name && S.quest.have < S.quest.need) {
+          S.quest.have++;
+        }
+        beep(780, 0.2);
+        const catchText = '✅ Поймано: ' + S.fish.name + ' (' + S.fish.w + ' кг)' + (S.fish.isPzm ? ' [ТРОФЕЙ ' + S.fish.pzm + ' PZM!]' : ' [+' + S.fish.caps + ' кр]');
+        S.lastCatch = { ok: true, name: S.fish.name, w: S.fish.w, isPzm: S.fish.isPzm, price: S.fish.isPzm ? (S.fish.pzm + ' PZM') : (S.fish.caps + ' Крышек') };
+        addLog(catchText);
+      }
+      render();
+    }
+
+
+    function renderGear(box) {
+      box.appendChild(el('div', 'card-h', '🐟 Садок (' + S.sack.length + '/15)'));
+      if (S.sack.length > 0) {
+        box.appendChild(btn('💰 Продать весь улов', 'btn-g', () => {
+          S.sack.forEach(f => { if (f.isPzm) S.pzm += f.pzm; else S.caps += f.caps; });
+          addLog('Весь улов продан!'); S.sack = new Array(); beep(800, 0.15); render();
+        }));
+        S.sack.forEach((f, i) => {
+          const r = el('div', 'row');
+          r.appendChild(el('div', '', f.name + ' (' + f.w + ' кг) — ' + (f.isPzm ? f.pzm + ' 💎' : f.caps + ' 🪙')));
+          const b = btn('Продать', f.isPzm ? 'btn-c' : 'btn-d', () => {
+            if (f.isPzm) S.pzm += f.pzm; else S.caps += f.caps;
+            S.sack.splice(i, 1); render();
+          });
+          b.style.width = 'auto'; r.appendChild(b); box.appendChild(r);
+        });
+      } else {
+        box.appendChild(el('div', '', 'Садок пуст.'));
+      }
+
+      box.appendChild(el('div', 'card-h', '🛒 Магазин снастей'));
+      const cats = new Array(
+        new Array('Удилище', 'rod'),
+        new Array('Катушка', 'reel'),
+        new Array('Леска', 'line'),
+        new Array('Наживка', 'bait')
+      );
+      cats.forEach(pair => {
+        const title = pair.at(0), key = pair.at(1);
+        GEAR[key].forEach((it, idx) => {
+          const r = el('div', 'row');
+          r.appendChild(el('div', '', title + ': ' + it.n));
+          if (S[key] === idx) {
+            r.appendChild(el('div', '', '✔ Надето'));
+          } else {
+            const b = btn(it.p === 0 ? 'Взять' : it.p + (it.c === 'pzm' ? ' 💎' : ' 🪙'), it.c === 'pzm' ? 'btn-c' : 'btn-d', () => {
+              if (it.c === 'caps') { if (S.caps < it.p) return addLog('Мало Крышек!'); S.caps -= it.p; }
+              else { if (S.pzm < it.p) return addLog('Мало PZM!'); S.pzm -= it.p; S.treasury += it.p; }
+              S[key] = idx; addLog('Надето: ' + it.n); render();
+            });
+            b.style.width = 'auto'; r.appendChild(b);
+          }
+          box.appendChild(r);
+        });
+      });
+    }
+
+    function renderMap(box) {
+      box.appendChild(el('div', 'card-h', '🗺️ Локации Зоны Отчуждения'));
+      LOCS.forEach((l, i) => {
+        const r = el('div', 'row');
+        r.appendChild(el('div', '', l.name + ' (Ур.' + l.lvl + ', Фон +' + l.rad + '%)'));
+        if (S.loc === i) r.appendChild(el('div', '', '📍 Вы здесь'));
+        else if (l.pass && !S.pass) {
+          const b = btn('Пропуск 5 💎', 'btn-c', () => {
+            if (S.pzm < 5) return addLog('Нужно 5 PZM!');
+            S.pzm -= 5; S.treasury += 5; S.pass = true; S.loc = i; addLog('Куплен пропуск на АЭС!'); render();
+          });
+          b.style.width = 'auto'; r.appendChild(b);
+        } else {
+          const b = btn(S.lvl < l.lvl ? 'Нужен ' + l.lvl + ' ур.' : 'Перейти', 'btn-d', () => { S.loc = i; S.tab = 'fish'; toggleMusic(); render(); }, S.lvl < l.lvl);
+
+          b.style.width = 'auto'; r.appendChild(b);
+        }
+        box.appendChild(r);
+      });
+    }
+
+           function startPzmTourney() {
+      if (S.tourney.active) return addLog('⚠️ Турнир уже идёт! Перейдите во вкладку «Ловля».');
+      if (S.pzm < 5) return addLog('❌ Вход в турнир только за PRIZM! Нужно минимум 5.00 PZM.');
+      S.pzm -= 5;
+      S.treasury += 2.25;
+      S.tourney.active = true;
+      S.tourney.timeLeft = 210;
+      S.tourney.myBest = 0;
+      S.tourney.prize = 15.00;
+      S.tourney.rivals = new Array(
+        { name: 'Сталкер_Волк (Бот)', best: Number((1.2 + Math.random() * 1.5).toFixed(2)) },
+        { name: 'Рыбак_77 (Игрок/Бот)', best: Number((1.0 + Math.random() * 1.5).toFixed(2)) }
+      );
+      S.tab = 'fish';
+      addLog('🏆 Старт турнира на PZM! Всем участникам выданы одинаковые спорт-снасти (до 8.0 кг). Время: 3:30!');
+
+      render();
+
+      clearInterval(S.tourney.timer);
+      S.tourney.timer = setInterval(() => {
+        S.tourney.timeLeft--;
+        if (S.tourney.timeLeft % 18 === 0 && S.tourney.timeLeft > 0) {
+          S.tourney.rivals.forEach(rv => {
+            if (Math.random() < 0.55) {
+              const catchW = Number((0.8 + Math.random() * 6.8).toFixed(2));
+              if (catchW > rv.best) rv.best = catchW;
+            }
+          });
+        }
+        if (S.tourney.timeLeft <= 0) {
+          clearInterval(S.tourney.timer);
+          S.tourney.active = false;
+
+          const table = new Array(
+            { name: 'Вы (Сталкер)', best: S.tourney.myBest, isMe: true },
+            { name: S.tourney.rivals.at(0).name, best: S.tourney.rivals.at(0).best, isMe: false },
+            { name: S.tourney.rivals.at(1).name, best: S.tourney.rivals.at(1).best, isMe: false }
+          );
+          table.sort((a, b) => b.best - a.best);
+
+          const rewards = new Array(9.00, 3.75, 0.00);
+          let myPlace = 3;
+          let myWin = 0;
+
+          table.forEach((p, idx) => {
+            p.place = idx + 1;
+            p.win = p.best > 0 ? rewards.at(idx) : 0;
+            if (p.isMe) {
+              myPlace = p.place;
+              myWin = p.win;
+              if (myWin > 0) S.pzm += myWin;
+            }
+          });
+
+          S.tourney.lastResults = table;
+          beep(myWin > 0 ? 880 : 200, 0.3);
+          addLog('🏁 Итоги турнира! Вы заняли ' + myPlace + '-е место (' + S.tourney.myBest.toFixed(2) + ' кг) — выигрыш: ' + myWin.toFixed(2) + ' PZM!');
+          table.forEach(p => {
+            addLog((p.place === 1 ? '🥇' : (p.place === 2 ? '🥈' : '🥉')) + ' ' + p.place + ' место: ' + p.name + ' — ' + p.best.toFixed(2) + ' кг (+' + p.win.toFixed(2) + ' PZM)');
+          });
+        }
+        if (S.tab === 'fish' && S.status !== 'reeling') render();
+      }, 1000);
+    }
+
+    function renderQuests(box) {
+      box.appendChild(el('div', 'card-h', '📜 Заказ Скупщика'));
+      box.appendChild(el('div', '', 'Поймать: ' + S.quest.name + ' (' + S.quest.have + '/' + S.quest.need + ')'));
+      box.appendChild(el('div', '', 'Награда: ' + S.quest.caps + ' 🪙 + ' + S.quest.pzm + ' 💎'));
+      box.appendChild(btn('🎁 Забрать награду', 'btn-g', () => {
+        S.caps += S.quest.caps; S.pzm += S.quest.pzm;
+        const pool = LOCS.at(Math.min(S.lvl - 1, 3)).fish;
+        S.quest = { name: pool.at(Math.floor(Math.random() * pool.length)), need: 3, have: 0, caps: 150 + S.lvl * 40, pzm: Number((1.5 + S.lvl * 0.5).toFixed(2)) };
+        addLog('Контракт выполнен!'); render();
+      }, S.quest.have < S.quest.need));
+
+      box.appendChild(el('div', 'card-h', '🏆 PvP-Турнир (Только за PRIZM)'));
+      box.appendChild(el('div', '', 'Длительность: 3 мин 30 сек | Равные снасти (до 8 кг) для всех участников!'));
+      box.appendChild(el('div', '', 'Взнос: 5.00 PZM | Банк: 15.00 PZM | 🥇 1 место: 9.00 PZM | 🥈 2 место: 3.75 PZM'));
+      box.appendChild(btn(S.tourney.active ? '⏳ Турнир уже идёт!' : '⚔️ Войти в турнир за 5.00 PZM', 'btn-c', startPzmTourney, S.tourney.active));
+
+      if (S.tourney.lastResults) {
+        const resCard = el('div', 'row');
+        resCard.style.flexDirection = 'column';
+        resCard.style.alignItems = 'stretch';
+        resCard.style.marginTop = '6px';
+        resCard.style.borderColor = '#38bdf8';
+        let html = '<div style="font-weight:bold; color:#38bdf8; margin-bottom:4px;">🏁 Итоги прошлого турнира:</div>';
+        S.tourney.lastResults.forEach(p => {
+          const medal = p.place === 1 ? '🥇' : (p.place === 2 ? '🥈' : '🥉');
+          const style = p.isMe ? 'color:#4ade80; font-weight:bold;' : '';
+          html += '<div style="' + style + '">' + medal + ' ' + p.place + ' место: ' + p.name + ' — <b>' + p.best.toFixed(2) + ' кг</b> (Приз: ' + p.win.toFixed(2) + ' PZM)</div>';
+        });
+        resCard.innerHTML = html;
+        box.appendChild(resCard);
+      }
+    }
+
+
+    function renderPzm(box) {
+      box.appendChild(el('div', 'card-h', '☢️ База Рыбака (Парамайнинг PRIZM)'));
+      box.appendChild(el('div', '', 'В хранилище Базы: ' + S.basePzm.toFixed(2) + ' PZM | Артель: ' + S.refs + ' сталк.'));
+      const r1 = el('div', 'row');
+      r1.appendChild(btn('📥 Внести 5 PZM', 'btn-c', () => {
+        if (S.pzm < 5) return addLog('Нужно 5 PZM!');
+        S.pzm -= 5; S.basePzm += 5; addLog('Внесено 5 PZM в Базу.'); render();
+      }));
+      r1.appendChild(btn('⚡ Собрать доход', 'btn-g', () => {
+        if (S.basePzm <= 0) return addLog('Сначала внесите PZM!');
+        const inc = Number((S.basePzm * 0.05).toFixed(2));
+        const tax = Number((inc * 0.1).toFixed(2));
+        S.pzm += (inc - tax); S.treasury += tax;
+        addLog('Собрано ' + (inc - tax).toFixed(2) + ' PZM (Налог ' + tax + ' PZM в казну)'); render();
+      }));
+      box.appendChild(r1);
+
+      box.appendChild(el('div', 'card-h', '💳 Кошелёк PRIZM и Казна Разработчика'));
+      const tr = el('div', '', '👑 Накоплено в Казне Разработчика: ' + S.treasury.toFixed(2) + ' PZM');
+      tr.style.color = '#fbbf24'; tr.style.fontWeight = '700';
+      box.appendChild(tr);
+
+      const r2 = el('div', 'row');
+      r2.appendChild(btn('➕ Тест-депозит (+20 PZM)', 'btn-d', () => { S.pzm += 20; addLog('Тестовое пополнение +20 PZM'); render(); }));
+      r2.appendChild(btn('📤 Тест-вывод (-10 PZM)', 'btn-d', () => {
+        if (S.pzm < 10) return addLog('Минимум 10 PZM!');
+        S.pzm -= 10; S.treasury += 0.5; addLog('Заявка на вывод 9.50 PZM (комиссия 0.50 PZM)'); render();
+      }));
+      box.appendChild(r2);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && S.tab === 'fish') {
+        e.preventDefault();
+        if (S.status === 'idle') cast();
+        else if (S.status === 'biting') hook();
+        else if (S.status === 'reeling') S.pull = true;
+      }
+    });
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') S.pull = false;
+    });
+    function renderHelp(box) {
+      box.appendChild(el('div', 'card-h', '📖 Курс молодого сталкера-рыболова'));
+
+      const steps = new Array(
+        { t: '1. Как ловить рыбу (ПК и Смартфон)', d: 'Нажмите «Забросить удочку» (или клавишу Пробел на ПК). Когда поплавок задергается и появится знак ❗ — срочно жмите «ПОДСЕЧЬ». При вываживании удерживайте кнопку «ТЯНУТЬ КАТУШКУ» (пальцем, мышкой или Пробелом), чтобы белый ползунок оставался внутри зелёной зоны.' },
+        { t: '2. Снасти и защита от обрыва', d: 'Максимальный вес рыбы ограничен самым слабым элементом вашей сборки (удилищем или леской). Если клюнет мутант тяжелее предела снасти — леска лопнет, а покупная наживка потеряется. Улучшайте снасти во вкладке «Снасти и Садок».' },
+        { t: '3. Выживание: Бодрость и Радиация', d: 'Каждый заброс тратит 10% Бодрости и накапливает Радиацию (чем опаснее локация, тем выше фон). Восстанавливайте силы Тушёнкой, а радиацию снимайте Антирадом.' },
+        { t: '4. Как зарабатывать PRIZM (PZM)', d: 'Обычную рыбу продавайте за Крышки (на еду и базовые снасти). Монеты PZM приносят: редкие трофейные мутанты, выполнение Контрактов Скупщика, победы в PvP-турнирах и пассивный парамайнинг на Базе PRIZM.' }
+      );
+
+      steps.forEach(s => {
+        const card = el('div', 'row');
+        card.style.flexDirection = 'column';
+        card.style.alignItems = 'flex-start';
+        const h = el('div', '', s.t);
+        h.style.fontWeight = 'bold';
+        h.style.color = '#fbbf24';
+        const p = el('div', '', s.d);
+        p.style.color = '#cbd5e1';
+        p.style.lineHeight = '1.4';
+        card.appendChild(h);
+        card.appendChild(p);
+        box.appendChild(card);
+      });
+
+      box.appendChild(btn('🎁 Прошёл обучение: забрать бонус (+100 Крышек)', 'btn-g', () => {
+        if (S.tutClaimed) return addLog('⚠️ Бонус обучения уже получен!');
+        S.tutClaimed = true;
+        S.caps += 100;
+        beep(820, 0.2);
+        addLog('🎁 Обучение пройдено! Начислено +100 Крышек.');
+        render();
+      }));
+    }
+
+ drawLakeAnim();
+ render();
+  </script>
+</body>
+</html>
