@@ -421,7 +421,16 @@
       app.appendChild(grid);
     }
 
-    function getFishSvg(name, isPzm) {
+        function getFishSvg(name, isPzm) {
+      const photos = {
+        'Карась-мутант': 'karas.png',
+        'Ржавый ротан': 'rotan.png',
+        'Болотная пиявка': 'piyavka.png'
+      };
+      if (photos[name]) {
+        return `<img src="${photos[name]}" alt="${name}" style="width:120px; height:76px; object-fit:cover; border-radius:6px; border:1px solid ${isPzm ? '#38bdf8' : '#4ade80'}; display:block; margin:0 auto 6px;" />`;
+      }
+
       const col1 = isPzm ? '#38bdf8' : (name.includes('Сом') || name.includes('угорь') ? '#65a30d' : (name.includes('щука') || name.includes('судак') ? '#10b981' : '#f59e0b'));
       const col2 = isPzm ? '#0284c7' : '#1e293b';
       const isLong = name.includes('угорь') || name.includes('Пиявка') || name.includes('щука');
@@ -443,6 +452,7 @@
         <circle cx="${60 + rx - 9}" cy="23" r="1.5" fill="#000"/>
       </svg>`;
     }
+
 
     function renderFish(box) {
       const loc = LOCS.at(S.loc);
