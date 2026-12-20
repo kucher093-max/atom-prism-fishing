@@ -156,6 +156,12 @@
     }
 const lakeImg = new Image();
 lakeImg.src = 'lake.png';
+    const fishCache = new Array('karas.png', 'rotan.png', 'piyavka.png').map(src => {
+      const img = new Image();
+      img.src = src;
+      return img;
+    });
+
 
     function drawLakeAnim() {
       const cv = document.getElementById('lake-cv');
