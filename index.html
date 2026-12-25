@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Atom Prism Fishing Stalker</title>
+  <script async src="https://telegram.org/js/telegram-web-app.js"></script>
+
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; user-select: none; }
     body { background: #0b0e0c; color: #e2e8f0; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 12px; }
@@ -54,8 +56,8 @@
       quest: { name: 'Карась-мутант', need: 3, have: 0, caps: 150, pzm: 1.5 },
       basePzm: 0, refs: 1, sound: false, ctx: null
    , bgm: null, swimmers: new Array({ x: 80, y: 140, vx: 0.6, sz: 14 }, { x: 260, y: 165, vx: -0.5, sz: 18 }, { x: 380, y: 150, vx: 0.4, sz: 12 })
-   , tourney: { active: false, timeLeft: 210, myBest: 0, prize: 0, rivals: new Array(), timer: null }
- };
+   , tourney: { active: false, timeLeft: 210, myBest: 0, prize: 0, rivals: new Array(), timer: null } , profile: null, introMode: 'promo'
+};
 
     const LOCS = new Array(
       { name: 'Ручей Ржавый', lvl: 1, rad: 2, pass: false, fish: new Array('Карась-мутант', 'Ржавый ротан', 'Пиявка') },
@@ -322,8 +324,10 @@ lakeImg.src = 'lake.png';
           energy: S.energy, rad: S.rad, lvl: S.lvl, xp: S.xp,
           loc: S.loc, pass: S.pass, rod: S.rod, reel: S.reel,
           line: S.line, bait: S.bait, sack: S.sack, quest: S.quest,
-          basePzm: S.basePzm, refs: S.refs, tutClaimed: S.tutClaimed
+          basePzm: S.basePzm, refs: S.refs, tutClaimed: S.tutClaimed,
+          profile: S.profile
         };
+
         localStorage.setItem('atom_prizm_save_v1', JSON.stringify(data));
       } catch (e) {}
     }
@@ -371,6 +375,86 @@ lakeImg.src = 'lake.png';
     function render() { saveGame();
       const app = document.getElementById('app');
       app.innerHTML = '';
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) { tg.ready(); tg.expand(); }
+      const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+
+      if (!S.profile) {
+        const reg = el('div', 'card');
+        reg.style.margin = '20px auto';
+        reg.style.maxWidth = '440px';
+
+        const titleText = tgUser
+          ? '🪪 Регистрация Сталкера (Telegram ID: ' + tgUser.id + ')'
+          : '🪪 Вход / Регистрация Сталкера (Веб-доступ)';
+        reg.appendChild(el('div', 'card-h', titleText));
+
+        const infoText = tgUser
+          ? 'Создайте карточку игрока: укажите позывной, кошелёк PRIZM и резервный пароль (на случай входа через браузер без Telegram).'
+          : 'Заполните карточку для регистрации или входа в Зону:';
+        reg.appendChild(el('div', '', infoText));
+
+        const inpStyle = 'width:100%; padding:10px; margin:6px 0; border-radius:6px; border:1px solid #28362c; background:#0b0f0c; color:#fff; box-sizing:border-box;';
+
+        const nickInp = document.createElement('input');
+        nickInp.placeholder = 'Позывной / Логин (минимум 3 символа)';
+        nickInp.value = tgUser ? (tgUser.username || tgUser.first_name || '') : '';
+        nickInp.style.cssText = inpStyle;
+
+        const passInp = document.createElement('input');
+        passInp.type = 'password';
+        passInp.placeholder = 'Пароль (минимум 4 символа, для входа в браузере)';
+        passInp.style.cssText = inpStyle;
+
+        const walInp = document.createElement('input');
+        walInp.placeholder = 'Кошелёк PRIZM (PRIZM-XXXX-XXXX-XXXX-XXXXX)';
+        walInp.style.cssText = inpStyle;
+
+        const pubInp = document.createElement('input');
+        pubInp.placeholder = 'Публичный ключ PRIZM (64 символа)';
+        pubInp.style.cssText = inpStyle;
+
+        reg.appendChild(nickInp);
+        reg.appendChild(passInp);
+        reg.appendChild(walInp);
+        reg.appendChild(pubInp);
+
+        reg.appendChild(btn('✅ Войти в Зону', 'btn-g', () => {
+          const nick = nickInp.value.trim();
+          const pass = passInp.value.trim();
+          const wal = walInp.value.trim().toUpperCase();
+          const pub = pubInp.value.trim();
+
+          if (nick.length < 3) return alert('Введите позывной (минимум 3 символа)!');
+          if (pass.length < 4) return alert('Придумайте пароль (минимум 4 символа)!');
+          if (!wal.startsWith('PRIZM-') || wal.length < 20) return alert('Введите корректный кошелёк PRIZM-XXXX-...!');
+          if (pub.length < 32) return alert('Введите публичный ключ PRIZM!');
+
+          const uid = tgUser ? String(tgUser.id) : String(Math.floor(100000 + Math.random() * 900000));
+          S.profile = {
+            id: uid,
+            nick: nick,
+            pass: pass,
+            wallet: wal,
+            pubKey: pub,
+            memo: 'AFS-' + uid
+          };
+          addLog('🪪 Авторизация успешна! Сталкер: ' + nick + ' | Код пополнения: ' + S.profile.memo);
+          render();
+        }));
+
+        if (!tgUser) {
+          const tgLink = document.createElement('a');
+          tgLink.href = 'https://t.me';
+          tgLink.textContent = '✈️ Открыть через Telegram-бота';
+          tgLink.style.cssText = 'display:block; text-align:center; margin-top:10px; color:#38bdf8; font-size:13px;';
+          reg.appendChild(tgLink);
+        }
+
+        app.appendChild(reg);
+        return;
+      }
+
 
       const hdr = el('div', 'header');
       hdr.appendChild(el('div', 'title', '☢️ ATOM PRISM FISHING STALKER'));
@@ -875,6 +959,16 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
 
     function renderPzm(box) {
       box.appendChild(el('div', 'card-h', '☢️ База Рыбака (Парамайнинг PRIZM)'));
+      if (S.profile) {
+        const pCard = el('div', 'row');
+        pCard.style.flexDirection = 'column';
+        pCard.style.alignItems = 'flex-start';
+        pCard.style.borderColor = '#38bdf8';
+        pCard.innerHTML = '<div>👤 Сталкер: <b>' + S.profile.nick + '</b> | Код депозита: <b style="color:#38bdf8;">' + S.profile.memo + '</b></div>' +
+          '<div style="font-size:12px; color:#94a3b8; margin-top:3px;">Привязанный кошелёк: ' + S.profile.wallet + '</div>';
+        box.appendChild(pCard);
+      }
+
       box.appendChild(el('div', '', 'В хранилище Базы: ' + S.basePzm.toFixed(2) + ' PZM | Артель: ' + S.refs + ' сталк.'));
       const r1 = el('div', 'row');
       r1.appendChild(btn('📥 Внести 5 PZM', 'btn-c', () => {
