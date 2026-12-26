@@ -3,8 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Atom Prism Fishing Stalker</title>
+  <title>Atom PRIZM Fishing Stalker</title>
   <script async src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+  document.write('<scr' + 'ipt src="https://cdn.jsdelivr.' + 'net/npm/@supabase/supabase-js@2"></scr' + 'ipt>');
+</script>
+
+
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; user-select: none; }
@@ -48,11 +53,15 @@
 <body>
   <div id="app" class="pda"></div>
   <script>
+const SUPABASE_URL = 'https://pojkemedocgjqdhjnizg.' + 'supabase.co';
+const SUPABASE_KEY = 'sb_publishable_i12TofjX-r7sR5p6PYos0g_-L3rHRs_';
+const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
     const S = {
       caps: 200, pzm: 10.0, treasury: 0.0, energy: 100, rad: 0, lvl: 1, xp: 0,
       loc: 0, pass: false, rod: 0, reel: 0, line: 0, bait: 0,
       sack: new Array(), tab: 'fish', status: 'idle', prog: 0, tens: 50, zPos: 35, zDir: 1, pull: false,
-      fish: null, timer: null, loop: null, logs: new Array('Добро пожаловать в Atom Prism Fishing Stalker! Нажмите «Забросить удочку» или Пробел.'),
+      fish: null, timer: null, loop: null, logs: new Array('Добро пожаловать в Atom PRIZM Fishing Stalker! Нажмите «Забросить удочку» или Пробел.'),
       quest: { name: 'Карась-мутант', need: 3, have: 0, caps: 150, pzm: 1.5 },
       basePzm: 0, refs: 1, sound: false, ctx: null
    , bgm: null, swimmers: new Array({ x: 80, y: 140, vx: 0.6, sz: 14 }, { x: 260, y: 165, vx: -0.5, sz: 18 }, { x: 380, y: 150, vx: 0.4, sz: 12 })
@@ -318,28 +327,42 @@ lakeImg.src = 'lake.png';
       requestAnimationFrame(drawLakeAnim);
     }
     function saveGame() {
-      try {
-        const data = {
-          caps: S.caps, pzm: S.pzm, treasury: S.treasury,
-          energy: S.energy, rad: S.rad, lvl: S.lvl, xp: S.xp,
-          loc: S.loc, pass: S.pass, rod: S.rod, reel: S.reel,
-          line: S.line, bait: S.bait, sack: S.sack, quest: S.quest,
-          basePzm: S.basePzm, refs: S.refs, tutClaimed: S.tutClaimed,
-          profile: S.profile
-        };
+  // Хранение баланса и садка в localStorage отключено (всё хранится на сервере Supabase)
+}
 
-        localStorage.setItem('atom_prizm_save_v1', JSON.stringify(data));
-      } catch (e) {}
-    }
+async function syncFromServer() {
+  if (!sb || S.isDemo) return;
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return;
+  const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).single();
+  if (prof) {
+    S.profile = {
+      id: prof.id,
+      telegramId: prof.telegram_id || '',
+      nick: prof.username || 'Сталкер',
+      wallet: prof.pzm_wallet || 'Не привязан',
+      pubKey: prof.pzm_public_key || '',
+      memo: 'AFS-' + (prof.telegram_id || prof.id.slice(0, 8).toUpperCase())
+    };
+    S.pzm = Number(prof.balance_pzm || 0);
+    S.caps = Number(prof.balance_caps || 0);
+    S.sack = Array.isArray(prof.keepnet) ? prof.keepnet.map(it => ({
+      name: it.name, w: Number(it.weight), isPzm: false, caps: Number(it.price_caps), pzm: 0
+    })) : [];
+  }
+  const { data: poolRow } = await sb.from('treasury').select('balance_pzm').eq('pool_name', 'pvp_tournament_pool').single();
+  if (poolRow) S.treasury = Number(poolRow.balance_pzm || 0);
+  render();
+}
 
-    function loadGame() {
-      try {
-        const raw = localStorage.getItem('atom_prizm_save_v1');
-        if (!raw) return;
-        Object.assign(S, JSON.parse(raw));
-        addLog('💾 Прогресс загружен из памяти КПК.');
-      } catch (e) {}
-    }
+async function loadGame() {
+  localStorage.removeItem('atom_prizm_save_v1');
+  if (sb) {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) await syncFromServer();
+  }
+}
+
 
     function resetGame() {
       if (!confirm('Точно сбросить весь прогресс и начать с нуля?')) return;
@@ -379,85 +402,86 @@ lakeImg.src = 'lake.png';
       if (tg) { tg.ready(); tg.expand(); }
       const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
 
-      if (!S.profile) {
+            if (!S.profile) {
         const reg = el('div', 'card');
         reg.style.margin = '20px auto';
-        reg.style.maxWidth = '440px';
+        reg.style.maxWidth = '460px';
 
-        const titleText = tgUser
-          ? '🪪 Регистрация Сталкера (Telegram ID: ' + tgUser.id + ')'
-          : '🪪 Вход / Регистрация Сталкера (Веб-доступ)';
-        reg.appendChild(el('div', 'card-h', titleText));
+        const modeRow = el('div', 'row');
+        modeRow.appendChild(btn('Вход', S.authMode !== 'register' ? 'btn-g' : 'btn-d', () => { S.authMode = 'login'; render(); }));
+        modeRow.appendChild(btn('Регистрация', S.authMode === 'register' ? 'btn-g' : 'btn-d', () => { S.authMode = 'register'; render(); }));
+        reg.appendChild(modeRow);
 
-        const infoText = tgUser
-          ? 'Создайте карточку игрока: укажите позывной, кошелёк PRIZM и резервный пароль (на случай входа через браузер без Telegram).'
-          : 'Заполните карточку для регистрации или входа в Зону:';
-        reg.appendChild(el('div', '', infoText));
+        reg.appendChild(el('div', 'card-h', S.authMode === 'register' ? 'Регистрация Сталкера (Supabase)' : 'Вход в Зону (Supabase)'));
 
-        const inpStyle = 'width:100%; padding:10px; margin:6px 0; border-radius:6px; border:1px solid #28362c; background:#0b0f0c; color:#fff; box-sizing:border-box;';
-
+        const inpStyle = 'width:100%; padding:10px; margin:5px 0; border-radius:6px; border:1px solid #28362c; background:#0b0f0c; color:#fff;';
         const nickInp = document.createElement('input');
-        nickInp.placeholder = 'Позывной / Логин (минимум 3 символа)';
+        nickInp.placeholder = 'Позывной / Логин (от 3 символов)';
         nickInp.value = tgUser ? (tgUser.username || tgUser.first_name || '') : '';
         nickInp.style.cssText = inpStyle;
 
         const passInp = document.createElement('input');
         passInp.type = 'password';
-        passInp.placeholder = 'Пароль (минимум 4 символа, для входа в браузере)';
+        passInp.placeholder = 'Пароль (от 6 символов)';
         passInp.style.cssText = inpStyle;
-
-        const walInp = document.createElement('input');
-        walInp.placeholder = 'Кошелёк PRIZM (PRIZM-XXXX-XXXX-XXXX-XXXXX)';
-        walInp.style.cssText = inpStyle;
-
-        const pubInp = document.createElement('input');
-        pubInp.placeholder = 'Публичный ключ PRIZM (64 символа)';
-        pubInp.style.cssText = inpStyle;
 
         reg.appendChild(nickInp);
         reg.appendChild(passInp);
-        reg.appendChild(walInp);
-        reg.appendChild(pubInp);
 
-        reg.appendChild(btn('✅ Войти в Зону', 'btn-g', () => {
+        let walInp = null, pubInp = null;
+        if (S.authMode === 'register') {
+          walInp = document.createElement('input');
+          walInp.placeholder = 'Кошелёк PRIZM (PRIZM-XXXX-XXXX-XXXX-XXXXX)';
+          walInp.style.cssText = inpStyle;
+          pubInp = document.createElement('input');
+          pubInp.placeholder = 'Публичный ключ PRIZM (64 символа)';
+          pubInp.style.cssText = inpStyle;
+          reg.appendChild(walInp);
+          reg.appendChild(pubInp);
+        }
+
+        reg.appendChild(btn(S.authMode === 'register' ? 'Создать аккаунт' : 'Войти в Зону', 'btn-g', async () => {
+          if (!sb) return alert('Сервер доступен при запуске через GitHub Pages!');
           const nick = nickInp.value.trim();
           const pass = passInp.value.trim();
-          const wal = walInp.value.trim().toUpperCase();
-          const pub = pubInp.value.trim();
+          if (nick.length < 3 || pass.length < 6) return alert('Логин от 3 символов, пароль от 6 символов!');
+          const email = nick.toLowerCase().replace(/[^a-z0-9_-]/g, 's') + '_' + nick.length + '@atomPRIZM.local';
 
-          if (nick.length < 3) return alert('Введите позывной (минимум 3 символа)!');
-          if (pass.length < 4) return alert('Придумайте пароль (минимум 4 символа)!');
-          if (!wal.startsWith('PRIZM-') || wal.length < 20) return alert('Введите корректный кошелёк PRIZM-XXXX-...!');
-          if (pub.length < 32) return alert('Введите публичный ключ PRIZM!');
-
-          const uid = tgUser ? String(tgUser.id) : String(Math.floor(100000 + Math.random() * 900000));
-          S.profile = {
-            id: uid,
-            nick: nick,
-            pass: pass,
-            wallet: wal,
-            pubKey: pub,
-            memo: 'AFS-' + uid
-          };
-          addLog('🪪 Авторизация успешна! Сталкер: ' + nick + ' | Код пополнения: ' + S.profile.memo);
-          render();
+          if (S.authMode === 'register') {
+            const wal = walInp.value.trim().toUpperCase();
+            const pub = pubInp.value.trim();
+            if (!wal.startsWith('PRIZM-') || wal.length < 20 || pub.length < 32) return alert('Проверьте кошелёк PRIZM и публичный ключ!');
+            const { error } = await sb.auth.signUp({ email, password: pass, options: { data: { username: nick } } });
+            if (error) return alert('Ошибка: ' + error.message);
+            await sb.rpc('update_wallet_info', { p_telegram_id: tgUser ? String(tgUser.id) : '', p_pzm_wallet: wal, p_pzm_public_key: pub });
+          } else {
+            const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+            if (error) return alert('Ошибка входа: ' + error.message);
+          }
+          S.isDemo = false;
+          await syncFromServer();
         }));
 
-        if (!tgUser) {
-          const tgLink = document.createElement('a');
-          tgLink.href = 'https://t.me';
-          tgLink.textContent = '✈️ Открыть через Telegram-бота';
-          tgLink.style.cssText = 'display:block; text-align:center; margin-top:10px; color:#38bdf8; font-size:13px;';
-          reg.appendChild(tgLink);
-        }
+        reg.appendChild(btn('Демо-режим (без регистрации)', 'btn-d', () => {
+          S.isDemo = true;
+          S.profile = { nick: 'Гость (Демо)', wallet: 'ДЕМО', memo: 'DEMO' };
+          S.pzm = 10.00; S.caps = 200; S.sack = [];
+          render();
+        }));
 
         app.appendChild(reg);
         return;
       }
 
 
+if (S.isDemo) {
+  const demoWarn = el('div', '', '⚠️ ДЕМО-РЕЖИМ: Тестовые монеты PZM не выводятся');
+  demoWarn.style.cssText = 'background:#78350f;color:#fef08a;border-bottom:1px solid #f59e0b;padding:8px;text-align:center;font-weight:800;font-size:13px;';
+  app.appendChild(demoWarn);
+}
+
       const hdr = el('div', 'header');
-      hdr.appendChild(el('div', 'title', '☢️ ATOM PRISM FISHING STALKER'));
+      hdr.appendChild(el('div', 'title', '☢️ ATOM PRIZM FISHING STALKER'));
       const st = el('div', 'stats');
       st.appendChild(el('div', 'pill caps', '🪙 ' + Math.floor(S.caps) + ' Крышек'));
       st.appendChild(el('div', 'pill pzm', '💎 ' + S.pzm.toFixed(2) + ' PZM'));
@@ -751,20 +775,27 @@ lakeImg.src = 'lake.png';
     }
 
 
-        function stopReel(ok, msg) {
-      clearInterval(S.loop);
-      S.loop = null;
-      S.status = 'idle';
-      S.pull = false;
-      S.prog = 0;
+       async function stopReel(ok, msg) {
+  clearInterval(S.loop);
+  S.loop = null;
+  S.status = 'idle';
+  S.pull = false;
+  S.prog = 0;
 
-      if (!ok) {
-        beep(150, 0.3, 'sawtooth');
-        if (S.bait > 0) S.bait = 0;
-        S.lastCatch = { ok: false, text: msg };
-        addLog(msg);
-      } else {
-        S.sack.push(S.fish);
+  if (!ok) {
+    beep(150, 0.3, 'sawtooth');
+    if (S.bait > 0) S.bait = 0;
+    S.lastCatch = { ok: false, text: msg };
+    addLog(msg);
+  } else {
+    if (!S.isDemo && sb) {
+      const { data, error } = await sb.rpc('catch_fish', { p_location: LOCS[S.loc].name, p_weather: 'clear' });
+      if (error) { addLog('Ошибка сервера: ' + error.message); render(); return; }
+      S.fish = { name: data.name, w: Number(data.weight), isPzm: false, caps: Number(data.price_caps), pzm: 0 };
+    }
+    S.sack.push(S.fish);
+
+
 if (S.tourney.active && S.fish.w > S.tourney.myBest) {
   S.tourney.myBest = S.fish.w;
   addLog('🏆 Новый личный рекорд в турнире: ' + S.fish.w + ' кг!');
@@ -957,58 +988,46 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
     }
 
 
-    function renderPzm(box) {
-      box.appendChild(el('div', 'card-h', '☢️ База Рыбака (Парамайнинг PRIZM)'));
+        function renderPzm(box) {
+      box.appendChild(el('div', 'card-h', 'Кошелёк PRIZM и Бухгалтерская книга (Ledger)'));
+
+      if (S.isDemo) {
+        const demoBox = el('div', 'row');
+        demoBox.style.cssText = 'border-color:#f59e0b;background:#291d0a;color:#fef08a;flex-direction:column;align-items:flex-start;';
+        demoBox.appendChild(el('div', '', '⚠️ ДЕМО-РЕЖИМ: Тестовые монеты PZM не выводятся.'));
+        demoBox.appendChild(el('div', '', 'Зарегистрируйте аккаунт, чтобы привязать кошелёк PRIZM.'));
+        box.appendChild(demoBox);
+        return;
+      }
+
       if (S.profile) {
         const pCard = el('div', 'row');
-        pCard.style.flexDirection = 'column';
-        pCard.style.alignItems = 'flex-start';
-        pCard.style.borderColor = '#38bdf8';
-        pCard.innerHTML = '<div>👤 Сталкер: <b>' + S.profile.nick + '</b> | Код депозита: <b style="color:#38bdf8;">' + S.profile.memo + '</b></div>' +
-          '<div style="font-size:12px; color:#94a3b8; margin-top:3px;">Привязанный кошелёк: ' + S.profile.wallet + '</div>';
+        pCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#38bdf8;';
+        pCard.appendChild(el('div', '', 'Сталкер: ' + S.profile.nick));
+        pCard.appendChild(el('div', '', 'Кошелёк PRIZM: ' + S.profile.wallet));
+        pCard.appendChild(el('div', '', 'MEMO для пополнения: ' + S.profile.memo));
         box.appendChild(pCard);
       }
 
-      box.appendChild(el('div', '', 'В хранилище Базы: ' + S.basePzm.toFixed(2) + ' PZM | Артель: ' + S.refs + ' сталк.'));
-      const r1 = el('div', 'row');
-      r1.appendChild(btn('📥 Внести 5 PZM', 'btn-c', () => {
-        if (S.pzm < 5) return addLog('Нужно 5 PZM!');
-        S.pzm -= 5; S.basePzm += 5; addLog('Внесено 5 PZM в Базу.'); render();
-      }));
-      r1.appendChild(btn('⚡ Собрать доход', 'btn-g', () => {
-        if (S.basePzm <= 0) return addLog('Сначала внесите PZM!');
-        const inc = Number((S.basePzm * 0.05).toFixed(2));
-        const tax = Number((inc * 0.1).toFixed(2));
-        S.pzm += (inc - tax); S.treasury += tax;
-        addLog('Собрано ' + (inc - tax).toFixed(2) + ' PZM (Налог ' + tax + ' PZM в казну)'); render();
-      }));
-      box.appendChild(r1);
+      box.appendChild(el('div', 'card-h', 'Полуавтоматический вывод PZM (Лимит: 50 PZM/сутки)'));
+      const outInp = document.createElement('input');
+      outInp.type = 'number'; outInp.step = '0.1'; outInp.min = '5';
+      outInp.placeholder = 'Сумма вывода (минимум 5 PZM)';
+      outInp.style.cssText = 'width:100%;padding:10px;border-radius:6px;border:1px solid #28362c;background:#0b0f0c;color:#fff;';
+      box.appendChild(outInp);
 
-      box.appendChild(el('div', 'card-h', '💳 Кошелёк PRIZM и Казна Разработчика'));
-      const tr = el('div', '', '👑 Накоплено в Казне Разработчика: ' + S.treasury.toFixed(2) + ' PZM');
-      tr.style.color = '#fbbf24'; tr.style.fontWeight = '700';
-      box.appendChild(tr);
-
-      const r2 = el('div', 'row');
-      r2.appendChild(btn('➕ Тест-депозит (+20 PZM)', 'btn-d', () => { S.pzm += 20; addLog('Тестовое пополнение +20 PZM'); render(); }));
-      r2.appendChild(btn('📤 Тест-вывод (-10 PZM)', 'btn-d', () => {
-        if (S.pzm < 10) return addLog('Минимум 10 PZM!');
-        S.pzm -= 10; S.treasury += 0.5; addLog('Заявка на вывод 9.50 PZM (комиссия 0.50 PZM)'); render();
+      box.appendChild(btn('Создать заявку на вывод PZM', 'btn-c', async () => {
+        const amt = Number(outInp.value);
+        if (!amt || amt < 5) return alert('Минимальная сумма вывода: 5.00 PZM');
+        const { error } = await sb.rpc('request_payout', { p_amount_pzm: amt });
+        if (error) return alert('Ошибка: ' + error.message);
+        await syncFromServer();
+        addLog('Заявка на вывод ' + amt.toFixed(2) + ' PZM создана и записана в Ledger!');
       }));
-      box.appendChild(r2);
+
+      box.appendChild(btn('Обновить баланс с сервера', 'btn-d', syncFromServer));
     }
 
-    document.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && S.tab === 'fish') {
-        e.preventDefault();
-        if (S.status === 'idle') cast();
-        else if (S.status === 'biting') hook();
-        else if (S.status === 'reeling') S.pull = true;
-      }
-    });
-    document.addEventListener('keyup', (e) => {
-      if (e.code === 'Space') S.pull = false;
-    });
     function renderHelp(box) {
       box.appendChild(el('div', 'card-h', '📖 Курс молодого сталкера-рыболова'));
 
@@ -1046,6 +1065,19 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
 
       box.appendChild(btn('🔄 Начать играть с начала', 'btn-r', resetGame));
     }
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && S.tab === 'fish' && S.profile) {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        e.preventDefault();
+        if (S.status === 'idle') cast();
+        else if (S.status === 'biting') hook();
+        else if (S.status === 'reeling') S.pull = true;
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') S.pull = false;
+    });
 
     loadGame();
     drawLakeAnim();
