@@ -822,25 +822,38 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
     }
 
 
-    function renderGear(box) {
-      box.appendChild(el('div', 'card-h', '🐟 Садок (' + S.sack.length + '/15)'));
+        function renderGear(box) {
+      const maxSack = S.isDemo ? 15 : 20;
+      box.appendChild(el('div', 'card-h', '🐟 Садок (' + S.sack.length + '/' + maxSack + ')'));
       if (S.sack.length > 0) {
-        box.appendChild(btn('💰 Продать весь улов', 'btn-g', () => {
-          S.sack.forEach(f => { if (f.isPzm) S.pzm += f.pzm; else S.caps += f.caps; });
-          addLog('Весь улов продан!'); S.sack = new Array(); beep(800, 0.15); render();
+        box.appendChild(btn('💰 Продать весь улов скупщику', 'btn-g', async () => {
+          if (!S.isDemo && sb) {
+            const { data, error } = await sb.rpc('sell_keepnet');
+            if (error) return addLog('⚠️ Ошибка продажи: ' + error.message);
+            S.sack = new Array();
+            S.caps = Number(data.balance_caps);
+            beep(800, 0.15);
+            addLog('💰 Улов продан через сервер (+' + data.sold_caps + ' Крышек, запись в Ledger).');
+            render();
+            return;
+          }
+          let sum = 0;
+          S.sack.forEach(f => sum += f.caps);
+          S.caps += sum;
+          S.sack = new Array();
+          beep(800, 0.15);
+          addLog('💰 (ДЕМО) Весь улов продан за ' + sum + ' Крышек.');
+          render();
         }));
-        S.sack.forEach((f, i) => {
+        S.sack.forEach((f) => {
           const r = el('div', 'row');
-          r.appendChild(el('div', '', f.name + ' (' + f.w + ' кг) — ' + (f.isPzm ? f.pzm + ' 💎' : f.caps + ' 🪙')));
-          const b = btn('Продать', f.isPzm ? 'btn-c' : 'btn-d', () => {
-            if (f.isPzm) S.pzm += f.pzm; else S.caps += f.caps;
-            S.sack.splice(i, 1); render();
-          });
-          b.style.width = 'auto'; r.appendChild(b); box.appendChild(r);
+          r.appendChild(el('div', '', f.name + ' (' + f.w + ' кг) — ' + f.caps + ' 🪙'));
+          box.appendChild(r);
         });
       } else {
         box.appendChild(el('div', '', 'Садок пуст.'));
       }
+
 
       box.appendChild(el('div', 'card-h', '🛒 Магазин снастей'));
       const cats = new Array(
