@@ -1002,8 +1002,11 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
     }
 
 
-        function renderPzm(box) {
-      box.appendChild(el('div', 'card-h', 'Кошелёк PRIZM и Бухгалтерская книга (Ledger)'));
+           const GAME_PZM_WALLET = 'PRIZM-EAQW-4YEJ-KHB2-R5WBM';
+    const GAME_PZM_PUBKEY = '8ce959c2f98fd4d6f1da548f67e8dfcbeb454e71ea9a68bee137db3a4bfb1126';
+
+    async function renderPzm(box) {
+      box.appendChild(el('div', 'card-h', '💎 Кошелёк PRIZM и Бухгалтерская книга (Ledger)'));
 
       if (S.isDemo) {
         const demoBox = el('div', 'row');
@@ -1017,29 +1020,53 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
       if (S.profile) {
         const pCard = el('div', 'row');
         pCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#38bdf8;';
-        pCard.appendChild(el('div', '', 'Сталкер: ' + S.profile.nick));
-        pCard.appendChild(el('div', '', 'Кошелёк PRIZM: ' + S.profile.wallet));
-        pCard.appendChild(el('div', '', 'MEMO для пополнения: ' + S.profile.memo));
+        pCard.appendChild(el('div', '', '👤 Сталкер: ' + S.profile.nick + ' | Баланс: ' + S.pzm.toFixed(2) + ' PZM'));
+        pCard.appendChild(el('div', '', 'Ваш кошелёк для выплат: ' + S.profile.wallet));
         box.appendChild(pCard);
+
+        const depCard = el('div', 'row');
+        depCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#4ade80;background:#0e1f15;';
+        depCard.appendChild(el('div', '', '📥 Пополнение баланса PZM:'));
+        depCard.appendChild(el('div', '', '1. Отправьте PZM на кошелёк игры: ' + GAME_PZM_WALLET));
+        depCard.appendChild(el('div', '', '2. Публичный ключ: ' + GAME_PZM_PUBKEY));
+        const memoLine = el('div', '', '3. Обязательно укажите в комментарии (MEMO): ' + S.profile.memo);
+        memoLine.style.cssText = 'color:#38bdf8;font-weight:bold;';
+        depCard.appendChild(memoLine);
+        box.appendChild(depCard);
       }
 
-      box.appendChild(el('div', 'card-h', 'Полуавтоматический вывод PZM (Лимит: 50 PZM/сутки)'));
+      box.appendChild(el('div', 'card-h', '📤 Полуавтоматический вывод PZM (Лимит: 50 PZM/сутки)'));
       const outInp = document.createElement('input');
       outInp.type = 'number'; outInp.step = '0.1'; outInp.min = '5';
-      outInp.placeholder = 'Сумма вывода (минимум 5 PZM)';
+      outInp.placeholder = 'Сумма вывода (минимум 5.00 PZM)';
       outInp.style.cssText = 'width:100%;padding:10px;border-radius:6px;border:1px solid #28362c;background:#0b0f0c;color:#fff;';
       box.appendChild(outInp);
 
-      box.appendChild(btn('Создать заявку на вывод PZM', 'btn-c', async () => {
+      box.appendChild(btn('📨 Создать заявку на вывод PZM', 'btn-c', async () => {
         const amt = Number(outInp.value);
         if (!amt || amt < 5) return alert('Минимальная сумма вывода: 5.00 PZM');
+        if (amt > S.pzm) return alert('Недостаточно PZM на балансе');
         const { error } = await sb.rpc('request_payout', { p_amount_pzm: amt });
         if (error) return alert('Ошибка: ' + error.message);
         await syncFromServer();
-        addLog('Заявка на вывод ' + amt.toFixed(2) + ' PZM создана и записана в Ledger!');
+        addLog('📨 Заявка на вывод ' + amt.toFixed(2) + ' PZM создана и записана в Ledger!');
       }));
 
-      box.appendChild(btn('Обновить баланс с сервера', 'btn-d', syncFromServer));
+      box.appendChild(btn('🔄 Обновить баланс и статусы заявок', 'btn-d', syncFromServer));
+
+      if (sb) {
+        const { data: reqs } = await sb.from('payout_requests').select('*').order('id', { ascending: false }).limit(5);
+        if (reqs && reqs.length > 0) {
+          box.appendChild(el('div', 'card-h', '📋 Последние заявки на вывод:'));
+          reqs.forEach(r => {
+            const stTxt = r.status === 'pending' ? '⏳ На проверке' : (r.status === 'paid' ? '✅ Выплачено' : '❌ Отклонено (возврат)');
+            const row = el('div', 'row');
+            row.appendChild(el('div', '', '#' + r.id + ' — ' + Number(r.amount_pzm).toFixed(2) + ' PZM'));
+            row.appendChild(el('div', '', stTxt));
+            box.appendChild(row);
+          });
+        }
+      }
     }
 
     function renderHelp(box) {
