@@ -1053,7 +1053,9 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
         pCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#38bdf8;word-break:break-all;gap:4px;';
         pCard.appendChild(el('div', '', '👤 Сталкер: ' + S.profile.nick + ' | Баланс: ' + S.pzm.toFixed(2) + ' PZM'));
         pCard.appendChild(el('div', '', '💳 Ваш кошелёк: ' + S.profile.wallet));
-        box.appendChild(pCard);
+        pCard.appendChild(copyTextBtn('📋 Копировать свой кошелёк', S.profile.wallet));
+        
+box.appendChild(pCard);
 
         const depCard = el('div', 'row');
         depCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#4ade80;background:#0e1f15;word-break:break-all;gap:6px;';
