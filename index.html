@@ -331,30 +331,34 @@ lakeImg.src = 'lake.png';
   // Хранение баланса и садка в localStorage отключено (всё хранится на сервере Supabase)
 }
 
-async function syncFromServer() {
-  if (!sb || S.isDemo) return;
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) return;
-  const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).single();
-  if (prof) {
-    S.profile = {
-      id: prof.id,
-      telegramId: prof.telegram_id || '',
-      nick: prof.username || 'Сталкер',
-      wallet: prof.pzm_wallet || 'Не привязан',
-      pubKey: prof.pzm_public_key || '',
-      memo: 'AFS-' + (prof.telegram_id || prof.id.slice(0, 8).toUpperCase())
-    };
-    S.pzm = Number(prof.balance_pzm || 0);
-    S.caps = Number(prof.balance_caps || 0);
-    S.sack = Array.isArray(prof.keepnet) ? prof.keepnet.map(it => ({
-      name: it.name, w: Number(it.weight), isPzm: false, caps: Number(it.price_caps), pzm: 0
-    })) : [];
-  }
-  const { data: poolRow } = await sb.from('treasury').select('balance_pzm').eq('pool_name', 'pvp_tournament_pool').single();
-  if (poolRow) S.treasury = Number(poolRow.balance_pzm || 0);
-  render();
-}
+    async function syncFromServer() {
+      if (!sb || S.isDemo) return;
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) return;
+      const { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).single();
+      if (prof) {
+        S.profile = {
+          id: prof.id,
+          telegramId: prof.telegram_id || '',
+          nick: prof.username || 'Сталкер',
+          wallet: prof.pzm_wallet || 'Не привязан',
+          pubKey: prof.pzm_public_key || '',
+          memo: 'AFS-' + (prof.telegram_id || prof.id.slice(0, 8).toUpperCase())
+        };
+        S.pzm = Number(prof.balance_pzm || 0);
+        S.caps = Number(prof.balance_caps || 0);
+        S.lvl = Number(prof.lvl || 1);
+        S.xp = Number(prof.xp || 0);
+        S.tutDone = Boolean(prof.tutorial_done);
+        S.sack = Array.isArray(prof.keepnet) ? prof.keepnet.map(it => ({
+          name: it.name, w: Number(it.weight || it.w || 0), isPzm: false, caps: Number(it.price_caps || it.caps || 0), pzm: 0
+        })) : [];
+      }
+      const { data: poolRow } = await sb.from('treasury').select('balance_pzm').eq('pool_name', 'pvp_tournament_pool').single();
+      if (poolRow) S.treasury = Number(poolRow.balance_pzm || 0);
+      render();
+    }
+
 
 async function loadGame() {
   localStorage.removeItem('atom_prizm_save_v1');
