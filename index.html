@@ -1004,15 +1004,44 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
 
           
     
-    const GAME_PZM_WALLET = 'PRIZM-JN72-SDHE-DLXR-5VP55';
+        const GAME_PZM_WALLET = 'PRIZM-JN72-SDHE-DLXR-5VP55';
     const GAME_PZM_PUBKEY = 'e810c4df2b0038dd4d31dfdc6cd23192d2e0b8a2fe4c3c3e26a6970ac827f941';
- 
+
+    function copyTextBtn(label, textToCopy) {
+      const b = btn(label, 'btn-d', () => {
+        const ta = document.createElement('textarea');
+        ta.value = textToCopy;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } catch (e) {}
+        document.body.removeChild(ta);
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(textToCopy).catch(() => {});
+        }
+
+        const oldText = b.textContent;
+        b.textContent = '✅ Скопировано!';
+        addLog('📋 Скопировано в буфер: ' + textToCopy);
+        setTimeout(() => { b.textContent = oldText; }, 1500);
+      });
+      b.style.cssText = 'padding:6px 12px;font-size:12px;margin-top:4px;width:auto;';
+      return b;
+    }
+
     async function renderPzm(box) {
-      box.appendChild(el('div', 'card-h', '💎 Кошелёк PRIZM и Бухгалтерская книга (Ledger)'));
+      const h1 = el('div', 'card-h', '💎 Кошелёк PRIZM и Ledger');
+      h1.style.whiteSpace = 'normal';
+      box.appendChild(h1);
 
       if (S.isDemo) {
         const demoBox = el('div', 'row');
-        demoBox.style.cssText = 'border-color:#f59e0b;background:#291d0a;color:#fef08a;flex-direction:column;align-items:flex-start;';
+        demoBox.style.cssText = 'border-color:#f59e0b;background:#291d0a;color:#fef08a;flex-direction:column;align-items:flex-start;word-break:break-word;';
         demoBox.appendChild(el('div', '', '⚠️ ДЕМО-РЕЖИМ: Тестовые монеты PZM не выводятся.'));
         demoBox.appendChild(el('div', '', 'Зарегистрируйте аккаунт, чтобы привязать кошелёк PRIZM.'));
         box.appendChild(demoBox);
@@ -1021,27 +1050,37 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
 
       if (S.profile) {
         const pCard = el('div', 'row');
-        pCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#38bdf8;';
+        pCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#38bdf8;word-break:break-all;gap:4px;';
         pCard.appendChild(el('div', '', '👤 Сталкер: ' + S.profile.nick + ' | Баланс: ' + S.pzm.toFixed(2) + ' PZM'));
-        pCard.appendChild(el('div', '', 'Ваш кошелёк для выплат: ' + S.profile.wallet));
+        pCard.appendChild(el('div', '', '💳 Ваш кошелёк: ' + S.profile.wallet));
         box.appendChild(pCard);
 
         const depCard = el('div', 'row');
-        depCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#4ade80;background:#0e1f15;';
+        depCard.style.cssText = 'flex-direction:column;align-items:flex-start;border-color:#4ade80;background:#0e1f15;word-break:break-all;gap:6px;';
         depCard.appendChild(el('div', '', '📥 Пополнение баланса PZM:'));
-        depCard.appendChild(el('div', '', '1. Отправьте PZM на кошелёк игры: ' + GAME_PZM_WALLET));
+
+        depCard.appendChild(el('div', '', '1. Кошелёк игры: ' + GAME_PZM_WALLET));
+        depCard.appendChild(copyTextBtn('📋 Копировать кошелёк', GAME_PZM_WALLET));
+
         depCard.appendChild(el('div', '', '2. Публичный ключ: ' + GAME_PZM_PUBKEY));
-        const memoLine = el('div', '', '3. Обязательно укажите в комментарии (MEMO): ' + S.profile.memo);
+        depCard.appendChild(copyTextBtn('📋 Копировать публ. ключ', GAME_PZM_PUBKEY));
+
+        const memoLine = el('div', '', '3. Комментарий (MEMO): ' + S.profile.memo);
         memoLine.style.cssText = 'color:#38bdf8;font-weight:bold;';
         depCard.appendChild(memoLine);
+        depCard.appendChild(copyTextBtn('📋 Копировать MEMO', S.profile.memo));
+
         box.appendChild(depCard);
       }
 
-      box.appendChild(el('div', 'card-h', '📤 Полуавтоматический вывод PZM (Лимит: 50 PZM/сутки)'));
+      const h2 = el('div', 'card-h', '📤 Вывод PZM (от 5 до 50 PZM/сутки)');
+      h2.style.whiteSpace = 'normal';
+      box.appendChild(h2);
+
       const outInp = document.createElement('input');
       outInp.type = 'number'; outInp.step = '0.1'; outInp.min = '5';
       outInp.placeholder = 'Сумма вывода (минимум 5.00 PZM)';
-      outInp.style.cssText = 'width:100%;padding:10px;border-radius:6px;border:1px solid #28362c;background:#0b0f0c;color:#fff;';
+      outInp.style.cssText = 'width:100%;box-sizing:border-box;padding:10px;border-radius:6px;border:1px solid #28362c;background:#0b0f0c;color:#fff;';
       box.appendChild(outInp);
 
       box.appendChild(btn('📨 Создать заявку на вывод PZM', 'btn-c', async () => {
@@ -1054,14 +1093,14 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
         addLog('📨 Заявка на вывод ' + amt.toFixed(2) + ' PZM создана и записана в Ledger!');
       }));
 
-      box.appendChild(btn('🔄 Обновить баланс и статусы заявок', 'btn-d', syncFromServer));
+      box.appendChild(btn('🔄 Обновить баланс и статусы', 'btn-d', syncFromServer));
 
       if (sb) {
         const { data: reqs } = await sb.from('payout_requests').select('*').order('id', { ascending: false }).limit(5);
         if (reqs && reqs.length > 0) {
           box.appendChild(el('div', 'card-h', '📋 Последние заявки на вывод:'));
           reqs.forEach(r => {
-            const stTxt = r.status === 'pending' ? '⏳ На проверке' : (r.status === 'paid' ? '✅ Выплачено' : '❌ Отклонено (возврат)');
+            const stTxt = r.status === 'pending' ? '⏳ На проверке' : (r.status === 'paid' ? '✅ Выплачено' : '❌ Отклонено');
             const row = el('div', 'row');
             row.appendChild(el('div', '', '#' + r.id + ' — ' + Number(r.amount_pzm).toFixed(2) + ' PZM'));
             row.appendChild(el('div', '', stTxt));
@@ -1070,6 +1109,7 @@ if (S.tourney.active && S.fish.w > S.tourney.myBest) {
         }
       }
     }
+
 
     function renderHelp(box) {
       box.appendChild(el('div', 'card-h', '📖 Курс молодого сталкера-рыболова'));
