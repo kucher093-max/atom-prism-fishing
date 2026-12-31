@@ -1143,14 +1143,28 @@ box.appendChild(pCard);
         box.appendChild(card);
       });
 
-            box.appendChild(btn('🎁 Прошёл обучение: забрать бонус (+100 Крышек)', 'btn-g', () => {
-        if (S.tutClaimed) return addLog('⚠️ Бонус обучения уже получен!');
-        S.tutClaimed = true;
-        S.caps += 100;
-        beep(820, 0.2);
-        addLog('🎁 Обучение пройдено! Начислено +100 Крышек.');
-        render();
-      }));
+                    if (!S.tutDone) {
+          box.appendChild(btn('🎁 Прошёл обучение: забрать бонус (+100 Крышек)', 'btn-g', async () => {
+            if (!S.isDemo && sb) {
+              const { data, error } = await sb.rpc('complete_tutorial');
+              if (error) return addLog('⚠️ Ошибка: ' + error.message);
+              S.tutDone = true;
+              if (data && data.balance_caps !== undefined) S.caps = Number(data.balance_caps);
+              beep(820, 0.2);
+              addLog(data && data.status === 'already_done'
+                ? '⚠️ Бонус за обучение уже был получен ранее!'
+                : '🎁 Обучение пройдено! Сервер начислил +100 Крышек (записано в Ledger).');
+              render();
+              return;
+            }
+            S.tutDone = true;
+            S.caps += 100;
+            beep(820, 0.2);
+            addLog('🎁 (ДЕМО) Обучение пройдено! Начислено +100 Крышек.');
+            render();
+          }));
+        }
+
 
       box.appendChild(btn('🔄 Начать играть с начала', 'btn-r', resetGame));
     }
