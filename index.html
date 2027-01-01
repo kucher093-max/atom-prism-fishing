@@ -793,12 +793,17 @@ if (S.isDemo) {
     S.lastCatch = { ok: false, text: msg };
     addLog(msg);
   } else {
-    if (!S.isDemo && sb) {
-      const { data, error } = await sb.rpc('catch_fish', { p_location: LOCS[S.loc].name, p_weather: 'clear' });
-      if (error) { addLog('Ошибка сервера: ' + error.message); render(); return; }
-      S.fish = { name: data.name, w: Number(data.weight), isPzm: false, caps: Number(data.price_caps), pzm: 0 };
-    }
-    S.sack.push(S.fish);
+            if (!S.isDemo && sb) {
+          const { data, error } = await sb.rpc('catch_fish', { p_location: LOCS[S.loc].name, p_weather: 'clear' });
+          if (error) { addLog('Ошибка сервера: ' + error.message); render(); return; }
+          S.fish = { name: data.name, w: Number(data.weight), isPzm: false, caps: Number(data.price_caps), pzm: 0 };
+          if (data.lvl !== undefined) {
+            S.lvl = Number(data.lvl);
+            S.xp = Number(data.total_xp || 0);
+          }
+        }
+        S.sack.push(S.fish);
+
 
 
 if (S.tourney.active && S.fish.w > S.tourney.myBest) {
